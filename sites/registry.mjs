@@ -276,8 +276,8 @@ export const sites = [
     heroA: t('Let the API', 'Let the API'),
     heroB: t('do the shortening.', 'do the shortening.'),
     lead: t('واجهة REST نظيفة، مفاتيح API، webhooks، وتوثيق كامل — لبناء الاختصار داخل منتجك.', 'A clean REST API, API keys, webhooks and full docs — shorten links inside your own product.'),
-    metaTitle: t('7.com.ly — URL shortener API for developers | comm.ly network', '7.com.ly — URL shortener API for developers | comm.ly network'),
-    metaDesc: t('URL shortener API: keys, webhooks, docs. Part of the comm.ly network.', 'URL shortener API with keys, webhooks and docs. Part of the comm.ly network.'),
+    metaTitle: t('7.com.ly — واجهة اختصار الروابط للمطورين | شبكة comm.ly', '7.com.ly — URL shortener API for developers | comm.ly network'),
+    metaDesc: t('واجهة اختصار روابط REST مع مفاتيح API وwebhooks وتوثيق كامل. جزء من شبكة comm.ly.', 'URL shortener API with keys, webhooks and docs. Part of the comm.ly network.'),
     features: [
       { title: t('REST بسيط', 'Simple REST'), desc: t('نقطة واحدة للاختصار، وأكواد واضحة للأخطاء.', 'One endpoint to shorten, with clear error codes.') },
       { title: t('Webhooks', 'Webhooks'), desc: t('استقبل حدث إنشاء الرابط أو النقرة مباشرة.', 'Receive link and click events in real time.') },
@@ -304,8 +304,8 @@ export const sites = [
     heroA: t('Check before', 'Check before'),
     heroB: t('you click.', 'you click.'),
     lead: t('Expand, inspect and safety-check any short link before trusting it — for readers and brands alike.', 'Expand, inspect and safety-check any short link before trusting it — for readers and brands alike.'),
-    metaTitle: t('8.com.ly — Short link checker & URL expander | comm.ly network', '8.com.ly — Short link checker & URL expander | comm.ly network'),
-    metaDesc: t('Expand short links and check safety. Part of the comm.ly network.', 'Expand short links safely. Part of the comm.ly network.'),
+    metaTitle: t('8.com.ly — فاحص الروابط المختصرة وموسّع الروابط | شبكة comm.ly', '8.com.ly — Short link checker & URL expander | comm.ly network'),
+    metaDesc: t('اعرف وجهة الرابط المختصر وتحقّق من سلامته قبل فتحه. جزء من شبكة comm.ly.', 'Expand short links safely. Part of the comm.ly network.'),
     features: [
       { title: t('Expand safely', 'Expand safely'), desc: t('يرى الوجهة النهائية قبل فتحها، بلا تحويل فعلي.', 'See the final destination before opening, without a real redirect.') },
       { title: t('Safety signals', 'Safety signals'), desc: t('قوائم حظر وجودة HTTPS عمر النطاق.', 'Blocklists, HTTPS quality and domain age signals.') },

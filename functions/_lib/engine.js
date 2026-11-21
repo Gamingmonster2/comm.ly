@@ -8,6 +8,7 @@
  */
 import { SITE, NETWORK, siteFor } from './site-config.js';
 import { handleAuthRoute, handleLinksRoute, handleLookup, handleStatsRoute } from './links.js';
+import { metaTags, DEFAULT_OG_IMAGE } from './meta.js';
 
 const RESERVED = new Set([
   'api', 'assets', 'b', 'en', 'ar', 'app', 'admin', 'login', 'register', 'privacy', 'terms', 'contact',
@@ -450,9 +451,43 @@ const BIO_PALETTES = {
   rose: { bg: '#1c0d18', card: '#3f1232', fg: '#fff1f2', muted: '#fda4af', accent: '#fb7185', border: '#9f1239' }
 };
 
-function renderBioDocument(record, host) {
+export function renderBioDocument(record, host) {
   const p = BIO_PALETTES[record.theme] || BIO_PALETTES.midnight;
   const rtl = /[\u0600-\u06FF]/.test(`${record.title} ${record.bio}`);
+  const canonical = `https://${host}/b/${encodeURIComponent(record.slug || record.handle)}/`;
+  const description = record.bio || record.title;
+  const image = /^https?:\/\//i.test(record.avatar || '') ? record.avatar : DEFAULT_OG_IMAGE;
+  const meta = metaTags({
+    host,
+    title: `${record.title} — ${host}`,
+    description,
+    canonical,
+    image,
+    imageAlt: record.title,
+    type: 'profile',
+    lang: rtl ? 'ar_LY' : 'en_US',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'ProfilePage',
+          '@id': canonical,
+          name: `${record.title} — ${host}`,
+          description,
+          url: canonical,
+          inLanguage: rtl ? 'ar' : 'en',
+          isPartOf: { '@type': 'WebSite', name: host, url: `https://${host}/` }
+        },
+        {
+          '@type': 'Person',
+          name: record.title,
+          alternateName: record.handle,
+          description,
+          url: canonical
+        }
+      ]
+    }
+  });
   const links = (record.links || []).map((link, index) => `
       <a class="bio-link" href="${esc(link.url)}" target="_blank" rel="noopener noreferrer">
         <span class="bio-link-num">${String(index + 1).padStart(2, '0')}</span>
@@ -463,9 +498,7 @@ function renderBioDocument(record, host) {
 <html lang="${rtl ? 'ar' : 'en'}" dir="${rtl ? 'rtl' : 'ltr'}" data-theme="dark">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(record.title)} — ${esc(host)}</title>
-<meta name="description" content="${esc(record.bio || record.title)}">
-<meta name="robots" content="index, follow">
+${meta}
 <style>
   :root{color-scheme:dark}
   *{box-sizing:border-box}

@@ -5,10 +5,32 @@
  */
 import { escapeHtml as esc, loc } from './util.mjs';
 import { articlesFor, IMAGE_CREDIT } from '../content/articles.mjs';
+import { ENTITIES } from '../content/entities.mjs';
+import {
+  metaTags,
+  webPageJsonLd,
+  entityJsonLd,
+  extractMainImage,
+  DEFAULT_OG_IMAGE
+} from '../functions/_lib/meta.js';
 
 const l = (obj, lang) => loc(obj, lang);
 const pick = (lang, ar, en) => (lang === 'ar' ? ar : en);
 const today = () => new Date().toISOString().slice(0, 10);
+const publishedAt = () => `${today()}T00:00:00Z`;
+
+/* Default hero images per site — used when a page has no image of its own. */
+const OG_POOL = [
+  'https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=1200&q=80',
+  'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=1200&q=80',
+  'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1200&q=80',
+  'https://images.unsplash.com/photo-1512941937669-90a1b58e7e9c?auto=format&fit=crop&w=1200&q=80',
+  'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=1200&q=80'
+];
+function siteOgImage(site, sites) {
+  const index = Math.max(0, sites.findIndex((s) => s.id === site.id));
+  return OG_POOL[index % OG_POOL.length];
+}
 
 /* ------------------------------------------------------------------ */
 /* Brand marks                                                         */
@@ -43,6 +65,10 @@ function urlFor(site, key, lang) {
     const slug = key.slice('article:'.length);
     return lang === 'ar' ? `/ar/blog/${slug}/` : `/blog/${slug}/`;
   }
+  if (typeof key === 'string' && key.startsWith('entity:')) {
+    const [, kind, id] = key.split(':');
+    return lang === 'ar' ? `/ar/${kind}/${id}/` : `/${kind}/${id}/`;
+  }
   const map = {
     home: { en: '/', ar: '/ar/' },
     network: { en: '/network/', ar: '/ar/network/' },
@@ -69,7 +95,24 @@ function pricingHref(site, brand, lang) {
 /* ------------------------------------------------------------------ */
 /* Layout                                                              */
 /* ------------------------------------------------------------------ */
-function head({ site, lang, title, description, path, siteCss, jsonLd, extraHead = '' }) {
+function head({
+  site,
+  lang,
+  title,
+  description,
+  path,
+  siteCss,
+  jsonLd,
+  extraHead = '',
+  image,
+  imageAlt,
+  bodyHtml = '',
+  ogFallback = DEFAULT_OG_IMAGE,
+  pageType = 'website',
+  publishedTime = '',
+  modifiedTime = '',
+  tags = []
+}) {
   const arUrl = absolute(site, path.key, 'ar');
   const enUrl = absolute(site, path.key, 'en');
   const canonical = lang === 'en' ? enUrl : arUrl;
@@ -77,24 +120,29 @@ function head({ site, lang, title, description, path, siteCss, jsonLd, extraHead
   <link rel="alternate" hreflang="en" href="${enUrl}" />
   <link rel="alternate" hreflang="x-default" href="${enUrl}" />`;
 
+  const meta = metaTags({
+    host: site.host,
+    title,
+    description,
+    canonical,
+    alternates,
+    image: image || extractMainImage(bodyHtml, ogFallback),
+    imageAlt: imageAlt || title,
+    type: pageType,
+    lang: lang === 'ar' ? 'ar_LY' : 'en_US',
+    publishedTime,
+    modifiedTime,
+    tags,
+    jsonLd
+  });
+
   return `<!DOCTYPE html>
 <html lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}" data-theme="dark">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>${esc(title)}</title>
-  <meta name="description" content="${esc(description)}" />
   <meta name="theme-color" content="#09090b" />
-  <meta name="robots" content="index, follow" />
-  <link rel="canonical" href="${canonical}" />
-  ${alternates}
-  <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="comm.ly network" />
-  <meta property="og:title" content="${esc(title)}" />
-  <meta property="og:description" content="${esc(description)}" />
-  <meta property="og:url" content="${canonical}" />
-  <meta property="og:locale" content="${lang === 'ar' ? 'ar_LY' : 'en_US'}" />
-  <meta property="og:locale:alternate" content="${lang === 'ar' ? 'en_US' : 'ar_LY'}" />
+  ${meta}
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect x='1.5' y='1.5' width='45' height='45' rx='13' fill='%2305060a' stroke='%23${site.colors[0].replace('#', '')}' stroke-width='2'/%3E%3Ccircle cx='24' cy='24' r='7' fill='none' stroke='%23${site.colors[0].replace('#', '')}' stroke-width='3'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -116,7 +164,6 @@ function head({ site, lang, title, description, path, siteCss, jsonLd, extraHead
       } catch (e) { /* ignore */ }
     })();
   </script>
-  ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd)}</script>` : ''}
   ${extraHead}
 </head>`;
 }
@@ -1334,6 +1381,61 @@ function articlePage({ site, article, lang, brand, articles }) {
   </main>`;
 }
 
+/* Deep-link entity page body (events, products, ...). */
+function entityBody({ site, entity, data, lang, brand, sites }) {
+  const t = (ar, en) => pick(lang, ar, en);
+  const kindLabel = pick(lang, entity.kind === 'event' ? 'فعالية' : 'عنصر', entity.kind === 'event' ? 'Event' : 'Item');
+  return `<main>
+    <article class="article-page">
+      <div class="container article-wrap">
+        <nav class="breadcrumbs" aria-label="${t('مسار التنقل', 'Breadcrumb')}">
+          <a href="${urlFor(site, 'home', lang)}">${site.host}</a><span>/</span>
+          <span>${esc(kindLabel)}</span><span>/</span>
+          <span>${esc(data.title)}</span>
+        </nav>
+        <header class="article-head">
+          <span class="eyebrow">${esc(kindLabel)}</span>
+          <h1>${esc(data.title)}</h1>
+          <p class="article-intro">${esc(data.description)}</p>
+          ${entity.startDate ? `<div class="article-meta"><time datetime="${esc(entity.startDate)}">${esc(entity.startDate.slice(0, 10))}</time>${entity.location ? `<span>•</span><span>${esc(entity.location)}</span>` : ''}</div>` : ''}
+        </header>
+        ${entity.image ? `<figure class="article-figure"><img src="${esc(entity.image)}" alt="${esc(data.title)}" width="1200" height="630" /><figcaption>${IMAGE_CREDIT}</figcaption></figure>` : ''}
+        <div class="article-body">
+          ${String(data.body || '').split(/\n\s*\n/).map((p) => `<p>${esc(p.trim())}</p>`).join('')}
+          <div class="article-cta network-note">
+            <div><strong>${t('جاهز للتجربة؟', 'Ready to try it?')}</strong><span>${t(`استخدم ${site.host} الآن — الأداة تعمل فوراً بلا تسجيل.`, `Use ${site.host} now — the tool works instantly with no sign-up.`)}</span></div>
+            <a class="btn btn-primary btn-sm" href="${urlFor(site, 'home', lang)}#tool">${t('جرّب الأداة', 'Try the tool')} ↗</a>
+          </div>
+        </div>
+      </div>
+    </article>
+  </main>`;
+}
+
+/* One consistent HTML shell for every page kind, so metadata is never inherited. */
+function pageShell({ site, lang, brand, sites, def, path, title, description, body, siteCss, jsonLd, image, imageAlt, ogFallback, pageType, publishedTime, modifiedTime, tags }) {
+  const html = `${head({
+    site, lang, title, description, path, siteCss, jsonLd,
+    image, imageAlt, bodyHtml: body, ogFallback,
+    pageType, publishedTime, modifiedTime, tags
+  })}
+<body>
+  <div class="bg-grid" aria-hidden="true"></div>
+  <div class="bg-glow bg-glow-1" aria-hidden="true"></div>
+  <div class="bg-glow bg-glow-2" aria-hidden="true"></div>
+  ${nav({ site, lang, brand, pageKey: def.key })}
+  ${body}
+  ${footer({ site, lang, brand, sites })}
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="/assets/theme.js"></script>
+  <script src="/assets/app.js"></script>
+  ${toolScriptTags(site)}
+  ${site.role === 'main' && ['login', 'register', 'app'].includes(def.key) ? '<script src="/assets/account.js"></script>' : ''}
+</body>
+</html>`;
+  return { key: def.key, lang, path: urlFor(site, def.key, lang), html };
+}
+
 export function renderSite({ site, brand, sites, plans, addons }) {
   const articles = articlesFor(site);
   const siteCss = `
@@ -1364,16 +1466,27 @@ export function renderSite({ site, brand, sites, plans, addons }) {
       descEn: article.lang === 'en' ? article.description : undefined
     });
   }
+  for (const entity of ENTITIES) {
+    defs.push({ key: `entity:${entity.kind}:${entity.id}`, entity });
+  }
 
   for (const def of defs) {
     const langs = def.langOnly ? [def.langOnly] : ['ar', 'en'];
     for (const lang of langs) {
       const article = def.key.startsWith('article:') ? articles.find((a) => a.key === def.key && a.lang === lang) : null;
-      const title = article ? article.title : (def.titleAr ? pick(lang, def.titleAr, def.titleEn) : l(site[def.titleKey], lang));
-      const description = article ? article.description : (def.descAr ? pick(lang, def.descAr, def.descEn) : l(site[def.descKey], lang));
+      const entity = def.entity || null;
+      const entityData = entity ? entity[lang] : null;
+      const title = article ? article.title
+        : entityData ? `${entityData.title} | ${site.host}`
+        : (def.titleAr ? pick(lang, def.titleAr, def.titleEn) : l(site[def.titleKey], lang));
+      const description = article ? article.description
+        : entityData ? entityData.description
+        : (def.descAr ? pick(lang, def.descAr, def.descEn) : l(site[def.descKey], lang));
       const path = { key: def.key, lang };
+      const pagePath = urlFor(site, def.key, lang);
       let body;
       if (article) body = articlePage({ site, article, lang, brand, articles });
+      else if (entity && entityData) body = entityBody({ site, entity, data: entityData, lang, brand, sites });
       else if (def.key === 'home') body = homePage({ site, lang, brand, sites, plans });
       else if (def.key === 'network') body = networkPage({ site, lang, brand, sites });
       else if (def.key === 'pricing') body = pricingPage({ site, lang, brand, plans, addons });
@@ -1382,34 +1495,54 @@ export function renderSite({ site, brand, sites, plans, addons }) {
       else if (def.key === 'privacy' || def.key === 'terms') body = legalContent(def.key, { site, lang, brand });
       else body = contactPage({ site, lang, brand });
 
+      const breadcrumbs = def.key === 'home' ? [] : [
+        { name: site.host, url: `https://${site.host}/` },
+        { name: title, url: `https://${site.host}${pagePath}` }
+      ];
       const jsonLd = article
         ? articleJsonLd({ site, article, lang, brand })
-        : (def.key === 'home' ? {
-          '@context': 'https://schema.org',
-          '@graph': [
-            { '@type': 'Organization', name: site.host, url: `https://${site.host}/`, parentOrganization: { '@type': 'Organization', name: 'comm.ly', url: brand.url }, sameAs: sites.map((s) => `https://${s.host}/`) },
-            { '@type': 'WebSite', name: site.host, url: `https://${site.host}/`, inLanguage: ['ar', 'en'] },
-            { '@type': 'FAQPage', mainEntity: site.faq.map((item) => ({ '@type': 'Question', name: l(item.q, lang), acceptedAnswer: { '@type': 'Answer', text: l(item.a, lang) } })) }
-          ]
-        } : null);
+        : entity && entityData
+          ? entityJsonLd({
+            host: site.host,
+            url: pagePath,
+            title: entityData.title,
+            description: entityData.description,
+            image: entity.image,
+            lang,
+            kind: entity.kind === 'product' ? 'Product' : 'Event',
+            startDate: entity.startDate,
+            endDate: entity.endDate,
+            location: entity.location,
+            brand: site.host
+          })
+          : def.key === 'home' ? {
+            '@context': 'https://schema.org',
+            '@graph': [
+              { '@type': 'Organization', name: site.host, url: `https://${site.host}/`, parentOrganization: { '@type': 'Organization', name: 'comm.ly', url: brand.url }, sameAs: sites.map((s) => `https://${s.host}/`) },
+              { '@type': 'WebSite', name: site.host, url: `https://${site.host}/`, inLanguage: ['ar', 'en'] },
+              { '@type': 'FAQPage', mainEntity: site.faq.map((item) => ({ '@type': 'Question', name: l(item.q, lang), acceptedAnswer: { '@type': 'Answer', text: l(item.a, lang) } })) }
+            ]
+          } : webPageJsonLd({
+            host: site.host,
+            url: pagePath,
+            title,
+            description,
+            image: siteOgImage(site, sites),
+            lang,
+            name: site.host,
+            breadcrumbs
+          });
 
-      const html = `${head({ site, lang, title, description, path, siteCss, jsonLd })}
-<body>
-  <div class="bg-grid" aria-hidden="true"></div>
-  <div class="bg-glow bg-glow-1" aria-hidden="true"></div>
-  <div class="bg-glow bg-glow-2" aria-hidden="true"></div>
-  ${nav({ site, lang, brand, pageKey: def.key })}
-  ${body}
-  ${footer({ site, lang, brand, sites })}
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="/assets/theme.js"></script>
-  <script src="/assets/app.js"></script>
-  ${toolScriptTags(site)}
-  ${site.role === 'main' && ['login', 'register', 'app'].includes(def.key) ? '<script src="/assets/account.js"></script>' : ''}
-</body>
-</html>`;
-
-      pages.push({ key: def.key, lang, path: urlFor(site, def.key, lang), html });
+      pages.push(pageShell({
+        site, lang, brand, sites, def, path, title, description, body, siteCss, jsonLd,
+        image: article ? article.image : entity?.image,
+        imageAlt: article ? article.imageAlt : entity ? entityData?.title : undefined,
+        ogFallback: siteOgImage(site, sites),
+        pageType: article ? 'article' : entity && entity.kind === 'product' ? 'product' : 'website',
+        publishedTime: article ? publishedAt() : entity?.startDate || '',
+        modifiedTime: article ? publishedAt() : '',
+        tags: article ? [article.keyword] : []
+      }));
     }
   }
 
