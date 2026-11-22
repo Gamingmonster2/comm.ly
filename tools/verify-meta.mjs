@@ -8,7 +8,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { metaTags, entityJsonLd, DEFAULT_OG_IMAGE } from '../functions/_lib/meta.js';
 import { renderBioDocument } from '../functions/_lib/engine.js';
-import { articlesFor } from '../content/articles.mjs';
+import { articlesFor, ABSTRACT_IMAGE_IDS } from '../content/articles.mjs';
+import { sites } from '../sites/registry.mjs';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const dist = path.join(root, 'dist');
@@ -133,10 +134,51 @@ check('/event routes: distinct images', metaContent(eventA, 'property', 'og:imag
 check('/event routes: distinct canonicals', canonicalOf(eventA) !== canonicalOf(eventB));
 check('/event routes: Event JSON-LD', eventA.includes('"@type":"Event"') && eventB.includes('"@type":"Event"'));
 
-/* 3. Articles must not reuse the homepage image blindly. */
-const articles = articlesFor({ host: 'comm.ly', tool: { ar: 'اختصار', en: 'Shortening' } });
-const articlePage = await readFile(path.join(dist, 'commly', 'blog', 'shorten-long-link-fast', 'index.html'), 'utf8');
-check('article uses its own hero image', metaContent(articlePage, 'property', 'og:image').includes(new URL(articles[0].image).pathname.split('/').pop().split('?')[0]));
+/* 3. Article program: 6/site, 3 AR + 3 EN with different topics. */
+for (const site of sites) {
+  const list = articlesFor(site);
+  const ar = list.filter((a) => a.lang === 'ar');
+  const en = list.filter((a) => a.lang === 'en');
+  const slugs = new Set(list.map((a) => a.slug));
+  const dates = new Set(list.map((a) => a.date));
+  const arKeywords = new Set(ar.map((a) => a.keyword));
+  const sitemap = await readFile(path.join(dist, site.id, 'sitemap.xml'), 'utf8');
+
+  check(`${site.id}: 6 articles (3 AR + 3 EN)`, list.length === 6 && ar.length === 3 && en.length === 3,
+    `${list.length}/${ar.length}/${en.length}`);
+  check(`${site.id}: unique slugs and publication dates`, slugs.size === 6 && dates.size === 6);
+  check(`${site.id}: AR and EN cover different topics`, [...arKeywords].every((k) => !en.some((a) => a.keyword === k)));
+  check(`${site.id}: every keyword has 4+ words`, list.every((a) => a.keyword.trim().split(/\s+/).length >= 4));
+  check(`${site.id}: medium-length articles`, list.every((a) => {
+    const words = [a.intro, ...a.sections.flatMap((s) => [s.h, ...s.p])].join(' ').trim().split(/\s+/).length;
+    return words >= 100 && words <= 320;
+  }));
+  check(`${site.id}: free abstract images only`, list.every((a) =>
+    ABSTRACT_IMAGE_IDS.includes(new URL(a.image).pathname)));
+
+  let htmlOk = true;
+  for (const article of list) {
+    const file = path.join(dist, site.id, ...(article.lang === 'ar' ? ['ar'] : []), 'blog', article.slug, 'index.html');
+    const html = await readFile(file, 'utf8');
+    const ld = JSON.parse((html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/i) || [])[1]);
+    const articleNode = ld['@graph'].find((n) => n['@type'] === 'Article');
+    const imageId = new URL(article.image).pathname;
+    const ok = titleOf(html) === article.title &&
+      metaContent(html, 'property', 'og:image').includes(imageId) &&
+      html.includes(`<time datetime="${article.date}"`) &&
+      articleNode?.datePublished === `${article.date}T00:00:00Z` &&
+      html.includes('article-figure magic-glass glass-card') &&
+      html.includes('magic-spotlight') && html.includes('glass-frame') &&
+      html.includes(article.lang === 'ar' ? 'href="/ar/#tool"' : 'href="/#tool"') &&
+      (html.match(/class="network-link glass-card"/g) || []).length >= 2 &&
+      sitemap.includes(`<lastmod>${article.date}</lastmod>`);
+    if (!ok) {
+      htmlOk = false;
+      check(`${site.id}/${article.slug} article page`, false, `title=${titleOf(html)} date=${article.date}`);
+    }
+  }
+  check(`${site.id}: every article page has glass frame, dates, internal links and sitemap lastmod`, htmlOk);
+}
 
 console.log(`\nPages checked: ${pageCount}`);
 console.log(failures === 0 ? '\nALL META / OG CHECKS PASSED' : `\n${failures} CHECK(S) FAILED`);

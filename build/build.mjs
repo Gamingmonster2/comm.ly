@@ -36,18 +36,23 @@ function sitemapEntries(site, pages) {
   const byKey = {};
   for (const page of pages) {
     byKey[page.key] = byKey[page.key] || {};
-    byKey[page.key][page.lang] = `https://${site.host}${page.path}`;
+    byKey[page.key][page.lang] = {
+      url: `https://${site.host}${page.path}`,
+      lastmod: page.lastmod || ''
+    };
   }
   const rows = [];
   for (const key of Object.keys(byKey)) {
     const pair = byKey[key];
     const pairs = (pair.ar && pair.en)
-      ? `<xhtml:link rel="alternate" hreflang="ar" href="${pair.ar}"/><xhtml:link rel="alternate" hreflang="en" href="${pair.en}"/><xhtml:link rel="alternate" hreflang="x-default" href="${pair.ar}"/>`
-      : `<xhtml:link rel="alternate" hreflang="x-default" href="${pair.ar || pair.en}"/>`;
+      ? `<xhtml:link rel="alternate" hreflang="ar" href="${pair.ar.url}"/><xhtml:link rel="alternate" hreflang="en" href="${pair.en.url}"/><xhtml:link rel="alternate" hreflang="x-default" href="${pair.ar.url}"/>`
+      : `<xhtml:link rel="alternate" hreflang="x-default" href="${(pair.ar || pair.en).url}"/>`;
     for (const lang of ['ar', 'en']) {
-      if (!pair[lang]) continue;
+      const entry = pair[lang];
+      if (!entry) continue;
+      const lastmod = entry.lastmod ? `<lastmod>${entry.lastmod}</lastmod>` : '';
       rows.push(
-        `  <url><loc>${pair[lang]}</loc>${pairs}<changefreq>weekly</changefreq></url>`
+        `  <url><loc>${entry.url}</loc>${pairs}${lastmod}<changefreq>weekly</changefreq></url>`
       );
     }
   }

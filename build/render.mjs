@@ -1326,8 +1326,8 @@ function articleJsonLd({ site, article, lang, brand }) {
         image: [article.image],
         inLanguage: lang,
         keywords: article.keyword,
-        datePublished: today(),
-        dateModified: today(),
+        datePublished: `${article.date}T00:00:00Z`,
+        dateModified: `${article.date}T00:00:00Z`,
         author: { '@type': 'Organization', name: 'comm.ly network', url: brand.url },
         publisher: { '@type': 'Organization', name: site.host, url: `https://${site.host}/` },
         mainEntityOfPage: `https://${site.host}${urlFor(site, article.key, lang)}`
@@ -1344,11 +1344,18 @@ function articleJsonLd({ site, article, lang, brand }) {
   };
 }
 
-function articlePage({ site, article, lang, brand, articles }) {
+function articlePage({ site, article, lang, brand, articles, sites }) {
   const t = (ar, en) => pick(lang, ar, en);
   const related = articles
     .filter((a) => a.lang === lang && a.slug !== article.slug)
     .slice(0, 3);
+  const formattedDate = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-LY' : 'en-GB', {
+    day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC'
+  }).format(new Date(`${article.date}T00:00:00Z`));
+  const others = sites.filter((s) => s.id !== site.id);
+  const offset = Math.max(0, articles.indexOf(article));
+  const networkPicks = [0, 1, 2].map((i) => others[(offset + i) % others.length]);
+  const toolName = esc(l(site.tool, lang));
   return `<main>
     <article class="article-page">
       <div class="container article-wrap">
@@ -1361,21 +1368,39 @@ function articlePage({ site, article, lang, brand, articles }) {
           <span class="eyebrow">${esc(article.keyword)}</span>
           <h1>${esc(article.title)}</h1>
           <p class="article-intro">${esc(article.intro)}</p>
-          <div class="article-meta"><span>${t('شبكة comm.ly', 'comm.ly network')}</span><span>•</span><time datetime="${today()}">${today()}</time><span>•</span><span>${t('قراءة قصيرة', 'Quick read')}</span></div>
+          <div class="article-meta"><span>${t('شبكة comm.ly', 'comm.ly network')}</span><span>•</span><time datetime="${article.date}">${formattedDate}</time><span>•</span><span>${t('قراءة قصيرة', 'Quick read')}</span></div>
         </header>
-        <figure class="article-figure">
-          <img src="${article.image}" alt="${esc(article.imageAlt)}" loading="lazy" width="1200" height="630" />
-          <figcaption>${IMAGE_CREDIT}</figcaption>
+        <figure class="article-figure magic-glass glass-card" tabindex="0" aria-label="${esc(article.imageAlt)}">
+          <span class="magic-spotlight" aria-hidden="true"></span>
+          <span class="magic-edge" aria-hidden="true"></span>
+          <div class="glass-frame">
+            <img src="${article.image}" alt="${esc(article.imageAlt)}" loading="lazy" width="1200" height="630" />
+          </div>
+          <figcaption><span>${IMAGE_CREDIT}</span><span class="glass-badge">✦ ${t('صندوق زجاجي', 'Glass frame')}</span></figcaption>
         </figure>
         <div class="article-body">
           <p class="article-lead">${esc(article.description)}</p>
           ${article.sections.map((s) => `<section><h2>${esc(s.h)}</h2>${s.p.map((p) => `<p>${esc(p)}</p>`).join('')}</section>`).join('')}
           <div class="article-cta network-note">
-            <div><strong>${t('جاهز للتجربة؟', 'Ready to try it?')}</strong><span>${t(`استخدم ${site.host} الآن — الأداة تعمل فوراً بلا تسجيل.`, `Use ${site.host} now — the tool works instantly with no sign-up.`)}</span></div>
+            <div><strong>${t('جاهز للتجربة؟', 'Ready to try it?')}</strong><span>${t(`استخدم أداة ${toolName} في ${site.host} الآن — تعمل فوراً بلا تسجيل.`, `Use the ${toolName} on ${site.host} now — it works instantly with no sign-up.`)}</span></div>
             <a class="btn btn-primary btn-sm" href="${urlFor(site, 'home', lang)}#tool">${t('جرّب الأداة', 'Try the tool')} ↗</a>
           </div>
         </div>
-        ${related.length ? `<section class="article-related"><h2>${t('اقرأ أيضاً', 'Keep reading')}</h2><div class="related-grid">${related.map((r) => `<a class="related-card reveal" href="${urlFor(site, r.key, lang)}"><span class="related-kicker">${esc(r.keyword)}</span><strong>${esc(r.title)}</strong><span class="related-more">${t('اقرأ المقال', 'Read article')} →</span></a>`).join('')}</div></section>` : ''}
+        <section class="article-network">
+          <div class="article-network-head">
+            <h2>${t('من شبكة comm.ly', 'From the comm.ly network')}</h2>
+            <a href="${urlFor(site, 'network', lang)}">${t('كل المواقع', 'All sites')} →</a>
+          </div>
+          <p>${t('كل أداة في شبكتنا لها موقع مستقل. جرّب هذه الأدوات أيضاً:', 'Every tool in our network has its own site. Try these tools as well:')}</p>
+          <div class="network-links">
+            ${networkPicks.map((s) => `<a class="network-link glass-card" href="https://${s.host}/#tool" target="_blank" rel="noopener noreferrer">
+              <span class="network-link-host">${s.host}</span>
+              <strong>${esc(l(s.tool, lang))}</strong>
+              <span class="network-link-cta">${t('افتح الأداة', 'Open tool')} ↗</span>
+            </a>`).join('')}
+          </div>
+        </section>
+        ${related.length ? `<section class="article-related"><h2>${t('اقرأ أيضاً', 'Keep reading')}</h2><div class="related-grid">${related.map((r) => `<a class="related-card reveal glass-card" href="${urlFor(site, r.key, lang)}"><span class="related-kicker">${esc(r.keyword)}</span><strong>${esc(r.title)}</strong><span class="related-more">${t('اقرأ المقال', 'Read article')} →</span></a>`).join('')}</div></section>` : ''}
       </div>
     </article>
   </main>`;
@@ -1413,7 +1438,7 @@ function entityBody({ site, entity, data, lang, brand, sites }) {
 }
 
 /* One consistent HTML shell for every page kind, so metadata is never inherited. */
-function pageShell({ site, lang, brand, sites, def, path, title, description, body, siteCss, jsonLd, image, imageAlt, ogFallback, pageType, publishedTime, modifiedTime, tags }) {
+function pageShell({ site, lang, brand, sites, def, path, title, description, body, siteCss, jsonLd, image, imageAlt, ogFallback, pageType, publishedTime, modifiedTime, tags, lastmod }) {
   const html = `${head({
     site, lang, title, description, path, siteCss, jsonLd,
     image, imageAlt, bodyHtml: body, ogFallback,
@@ -1433,7 +1458,7 @@ function pageShell({ site, lang, brand, sites, def, path, title, description, bo
   ${site.role === 'main' && ['login', 'register', 'app'].includes(def.key) ? '<script src="/assets/account.js"></script>' : ''}
 </body>
 </html>`;
-  return { key: def.key, lang, path: urlFor(site, def.key, lang), html };
+  return { key: def.key, lang, path: urlFor(site, def.key, lang), html, lastmod: lastmod || '' };
 }
 
 export function renderSite({ site, brand, sites, plans, addons }) {
@@ -1485,7 +1510,7 @@ export function renderSite({ site, brand, sites, plans, addons }) {
       const path = { key: def.key, lang };
       const pagePath = urlFor(site, def.key, lang);
       let body;
-      if (article) body = articlePage({ site, article, lang, brand, articles });
+      if (article) body = articlePage({ site, article, lang, brand, articles, sites });
       else if (entity && entityData) body = entityBody({ site, entity, data: entityData, lang, brand, sites });
       else if (def.key === 'home') body = homePage({ site, lang, brand, sites, plans });
       else if (def.key === 'network') body = networkPage({ site, lang, brand, sites });
@@ -1539,9 +1564,10 @@ export function renderSite({ site, brand, sites, plans, addons }) {
         imageAlt: article ? article.imageAlt : entity ? entityData?.title : undefined,
         ogFallback: siteOgImage(site, sites),
         pageType: article ? 'article' : entity && entity.kind === 'product' ? 'product' : 'website',
-        publishedTime: article ? publishedAt() : entity?.startDate || '',
-        modifiedTime: article ? publishedAt() : '',
-        tags: article ? [article.keyword] : []
+        publishedTime: article ? `${article.date}T00:00:00Z` : entity?.startDate || '',
+        modifiedTime: article ? `${article.date}T00:00:00Z` : '',
+        tags: article ? [article.keyword] : [],
+        lastmod: article ? article.date : ''
       }));
     }
   }
