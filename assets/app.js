@@ -154,7 +154,7 @@
 
   window.addEventListener('comly:lang', function () { renderMeta(); });
 
-  /* Animated counters */
+  /* Numbers are stated, not performed — no ambient counting animation. */
   function compact(n) {
     if (n >= 1e6) {
       var m = n / 1e6;
@@ -164,37 +164,9 @@
     return String(n);
   }
 
-  function animateCounter(el) {
-    var target = Number(el.getAttribute('data-count')) || 0;
-    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduce) { el.textContent = compact(target); return; }
-    var start = performance.now();
-    var duration = 1400;
-    function frame(now) {
-      var p = Math.min(1, (now - start) / duration);
-      var eased = 1 - Math.pow(1 - p, 3);
-      el.textContent = compact(Math.round(target * eased));
-      if (p < 1) requestAnimationFrame(frame);
-    }
-    requestAnimationFrame(frame);
-  }
-
-  var counters = document.querySelectorAll('[data-count]');
-  if (counters.length) {
-    if ('IntersectionObserver' in window) {
-      var co = new IntersectionObserver(function (entries) {
-        entries.forEach(function (entry) {
-          if (entry.isIntersecting) {
-            animateCounter(entry.target);
-            co.unobserve(entry.target);
-          }
-        });
-      }, { threshold: 0.4 });
-      counters.forEach(function (el) { co.observe(el); });
-    } else {
-      counters.forEach(animateCounter);
-    }
-  }
+  document.querySelectorAll('[data-count]').forEach(function (el) {
+    el.textContent = compact(Number(el.getAttribute('data-count')) || 0);
+  });
 })();
 
 /* Reveal-on-scroll + mobile navigation (generated pages) */
@@ -213,7 +185,10 @@
         }
       });
     }, { threshold: 0.08, rootMargin: '0px 0px -40px 0px' });
-    elements.forEach(function (el) { observer.observe(el); });
+    elements.forEach(function (el) {
+      el.classList.add('will-reveal');
+      observer.observe(el);
+    });
   }
   var burger = document.getElementById('navBurger');
   var mobile = document.getElementById('navMobile');
@@ -223,4 +198,45 @@
       burger.setAttribute('aria-expanded', open ? 'true' : 'false');
     });
   }
+})();
+
+/* Finger-first highlights: light begins at the contact point, then settles. */
+(function () {
+  'use strict';
+  var selector = [
+    '.shorten-card', '.feature-card', '.network-card', '.price-card',
+    '.tool-panel', '.code-block', '.cta-band', '.bio-card', '.chart-card',
+    '.links-table-wrap', '.dash-mock', '.explain-card', '.glass-card',
+    '.article-figure', '.related-card', '.network-link'
+  ].join(',');
+  var surfaces = document.querySelectorAll(selector);
+  if (!surfaces.length) return;
+
+  surfaces.forEach(function (el) {
+    if (!el.classList.contains('glass-card')) el.classList.add('pointer-surface');
+
+    el.addEventListener('pointermove', function (event) {
+      var box = el.getBoundingClientRect();
+      if (!box.width || !box.height) return;
+      var x = ((event.clientX - box.left) / box.width) * 100;
+      var y = ((event.clientY - box.top) / box.height) * 100;
+      el.style.setProperty('--pointer-x', Math.max(0, Math.min(100, x)).toFixed(2) + '%');
+      el.style.setProperty('--pointer-y', Math.max(0, Math.min(100, y)).toFixed(2) + '%');
+    }, { passive: true });
+
+    function begin(event) {
+      if (event.pointerType === 'mouse' && event.type === 'pointerdown') return;
+      el.classList.add('is-pointing');
+    }
+    function end() {
+      /* One frame of hold lets the release inherit the last pointer position. */
+      requestAnimationFrame(function () { el.classList.remove('is-pointing'); });
+    }
+
+    el.addEventListener('pointerenter', begin);
+    el.addEventListener('pointerdown', begin);
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+    el.addEventListener('pointerleave', end);
+  });
 })();
